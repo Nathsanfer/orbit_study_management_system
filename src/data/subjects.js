@@ -190,11 +190,105 @@ async function removeTopicAssets(topicIds) {
   return cleanupErrors;
 }
 
+function isMissingRpcError(error) {
+  return error?.code === 'PGRST202' || /could not find the function/i.test(error?.message ?? '');
+}
+
+function isMissingColumnOrTableError(error) {
+  return error?.code === '42703' || error?.code === '42P01' || error?.code === 'PGRST204' || error?.code === 'PGRST205';
+}
+
+async function deleteTopicRowsFallback(topicId) {
+  const supabase = getSupabase();
+
+  const { error: materialsError } = await supabase
+    .from('materiais_topicos')
+    .delete()
+    .eq('id_topico', topicId);
+  if (materialsError && !isMissingColumnOrTableError(materialsError)) {
+    throw materialsError;
+  }
+
+  const { error: sessionsError } = await supabase
+    .from('sessoes_estudos')
+    .delete()
+    .eq('id_topico', topicId);
+  if (sessionsError) throw sessionsError;
+
+  const { data: deletedRows, error: topicError } = await supabase
+    .from('topicos')
+    .delete()
+    .eq('id', topicId)
+    .select('id');
+  if (topicError) throw topicError;
+  if (!deletedRows?.length) {
+    throw new Error('Tópico não encontrado');
+  }
+}
+
+async function deleteSubjectRowsFallback(subjectId) {
+  const supabase = getSupabase();
+
+  const { data: topicRows, error: topicsLookupError } = await supabase
+    .from('topicos')
+    .select('id')
+    .eq('id_materia', subjectId);
+  if (topicsLookupError) throw topicsLookupError;
+
+  const topicIds = (topicRows ?? []).map((row) => row.id);
+
+  if (topicIds.length) {
+    const { error: materialsError } = await supabase
+      .from('materiais_topicos')
+      .delete()
+      .in('id_topico', topicIds);
+    if (materialsError && !isMissingColumnOrTableError(materialsError)) {
+      throw materialsError;
+    }
+
+    const { error: sessionsError } = await supabase
+      .from('sessoes_estudos')
+      .delete()
+      .in('id_topico', topicIds);
+    if (sessionsError) throw sessionsError;
+  }
+
+  const { error: listItemsError } = await supabase
+    .from('itens_lista')
+    .delete()
+    .eq('id_materia', subjectId);
+  if (listItemsError) throw listItemsError;
+
+  const { error: topicsDeleteError } = await supabase
+    .from('topicos')
+    .delete()
+    .eq('id_materia', subjectId);
+  if (topicsDeleteError) throw topicsDeleteError;
+
+  const { data: deletedSubjects, error: subjectDeleteError } = await supabase
+    .from('materias')
+    .delete()
+    .eq('id', subjectId)
+    .select('id');
+  if (subjectDeleteError) throw subjectDeleteError;
+  if (!deletedSubjects?.length) {
+    throw new Error('Matéria não encontrada');
+  }
+
+  return topicIds;
+}
+
 export async function deleteTopic(topicId) {
   const { error } = await getSupabase().rpc('excluir_topico', {
     p_id_topico: topicId,
   });
-  if (error) throw error;
+  if (error) {
+    if (isMissingRpcError(error)) {
+      await deleteTopicRowsFallback(topicId);
+    } else {
+      throw error;
+    }
+  }
 
   return {
     assetCleanupErrors: await removeTopicAssets([topicId]),
@@ -202,15 +296,24 @@ export async function deleteTopic(topicId) {
 }
 
 export async function deleteSubject(subjectId) {
+  let deletedTopicIds;
   const { data, error } = await getSupabase().rpc('excluir_materia', {
     p_id_materia: subjectId,
   });
-  if (error) throw error;
-  if (!Array.isArray(data)) {
-    throw new Error('A exclusão da matéria não retornou os tópicos removidos.');
+  if (error) {
+    if (isMissingRpcError(error)) {
+      deletedTopicIds = await deleteSubjectRowsFallback(subjectId);
+    } else {
+      throw error;
+    }
+  } else {
+    if (!Array.isArray(data)) {
+      throw new Error('A exclusão da matéria não retornou os tópicos removidos.');
+    }
+    deletedTopicIds = data;
   }
 
   return {
-    assetCleanupErrors: await removeTopicAssets(data),
+    assetCleanupErrors: await removeTopicAssets(deletedTopicIds),
   };
 }
