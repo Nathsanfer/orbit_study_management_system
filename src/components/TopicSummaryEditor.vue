@@ -1,12 +1,22 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import StarterKit from '@tiptap/starter-kit';
 import { TableKit } from '@tiptap/extension-table';
-import { getTopicAssetUrl, uploadTopicImage } from '@/data/topic-assets.js';
+import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
+import {
+  deleteTopicAsset,
+  getTopicAssetUrl,
+  uploadTopicImage,
+} from '@/data/topic-assets.js';
 import { getErrorMessage } from '@/lib/supabase.js';
-import { TopicCallout, TopicHorizontalRule, TopicImage } from '@/lib/topic-editor-extensions.js';
+import {
+  TopicCallout,
+  TopicHorizontalRule,
+  TopicImage,
+  TopicImageRow,
+} from '@/lib/topic-editor-extensions.js';
 
 const props = defineProps({
   topicId: {
@@ -17,13 +27,24 @@ const props = defineProps({
     type: [Object, String],
     default: null,
   },
+  saveStatus: {
+    type: String,
+    default: 'saved',
+  },
 });
 
 const emit = defineEmits(['update:modelValue']);
 const imageInput = ref(null);
+const imageRowInput = ref(null);
 const isUploadingImage = ref(false);
+const showFormattingTools = ref(false);
 const editorError = ref('');
 let contentRestored = false;
+const saveStatusLabel = computed(() => {
+  if (props.saveStatus === 'saving') return 'Salvando...';
+  if (props.saveStatus === 'error') return 'Não foi possível salvar';
+  return 'Salvo';
+});
 
 const editor = useEditor({
   extensions: [
@@ -32,7 +53,11 @@ const editor = useEditor({
       link: { openOnClick: false },
       heading: { levels: [1, 2, 3] },
     }),
+    TextStyle,
+    FontFamily,
+    FontSize,
     TopicHorizontalRule,
+    TopicImageRow,
     TopicImage.configure({
       allowBase64: false,
     }),
@@ -127,6 +152,24 @@ function setBlockStyle(event) {
   }
 }
 
+function setFontFamily(event) {
+  const fontFamily = event.target.value;
+  const chain = editor.value?.chain().focus();
+  if (!chain) return;
+
+  if (fontFamily) chain.setFontFamily(fontFamily).run();
+  else chain.unsetFontFamily().run();
+}
+
+function setFontSize(event) {
+  const fontSize = event.target.value;
+  const chain = editor.value?.chain().focus();
+  if (!chain) return;
+
+  if (fontSize) chain.setFontSize(fontSize).run();
+  else chain.unsetFontSize().run();
+}
+
 function setLink() {
   const currentUrl = editor.value?.getAttributes('link').href ?? '';
   const url = window.prompt('Endereço do link', currentUrl);
@@ -165,6 +208,15 @@ function selectImage() {
   imageInput.value?.click();
 }
 
+function selectImageRow() {
+  imageRowInput.value?.click();
+}
+
+function setImageWidth(event) {
+  const displayWidth = event.target.value || null;
+  editor.value?.chain().focus().updateAttributes('image', { displayWidth }).run();
+}
+
 async function handleImageUpload(event) {
   const [file] = event.target.files ?? [];
   event.target.value = '';
@@ -185,162 +237,304 @@ async function handleImageUpload(event) {
     isUploadingImage.value = false;
   }
 }
+
+async function handleImageRowUpload(event) {
+  const files = Array.from(event.target.files ?? []);
+  event.target.value = '';
+  if (!editor.value || !files.length) return;
+
+  if (files.length !== 2) {
+    editorError.value = 'Selecione exatamente duas imagens para colocá-las lado a lado.';
+    return;
+  }
+
+  editorError.value = '';
+  isUploadingImage.value = true;
+  const uploadedImages = [];
+  try {
+    for (const file of files) {
+      uploadedImages.push(await uploadTopicImage(props.topicId, file));
+    }
+
+    const inserted = editor.value.chain().focus().insertContent({
+      type: 'topicImageRow',
+      content: uploadedImages.map((image, index) => ({
+        type: 'image',
+        attrs: {
+          src: image.signedUrl,
+          alt: files[index].name,
+          storagePath: image.path,
+          displayWidth: '100%',
+        },
+      })),
+    }).run();
+    if (!inserted) {
+      throw new Error('Não foi possível inserir as imagens no resumo.');
+    }
+  } catch (error) {
+    const cleanupErrors = [];
+    for (const image of uploadedImages) {
+      try {
+        await deleteTopicAsset(image.path);
+      } catch (cleanupError) {
+        cleanupErrors.push(getErrorMessage(cleanupError));
+      }
+    }
+
+    const uploadError = getErrorMessage(error);
+    editorError.value = cleanupErrors.length
+      ? `${uploadError} Também não foi possível limpar os arquivos enviados: ${cleanupErrors.join('; ')}`
+      : uploadError;
+  } finally {
+    isUploadingImage.value = false;
+  }
+}
 </script>
 
 <template>
   <section class="summary-editor" aria-label="Editor de resumo">
-    <div v-if="editor" class="editor-toolbar" role="toolbar" aria-label="Formatação do resumo">
-      <label class="block-style-label">
-        <span class="sr-only">Estilo do parágrafo</span>
-        <select aria-label="Estilo do parágrafo" @change="setBlockStyle">
-          <option value="paragraph">Texto</option>
-          <option value="1">Título</option>
-          <option value="2">Subtítulo</option>
-          <option value="3">Título pequeno</option>
-        </select>
-      </label>
-      <span class="toolbar-divider" aria-hidden="true"></span>
+    <div v-if="editor" class="summary-editor-controls">
+      <span class="content-save-status" :class="props.saveStatus">
+        <span class="save-status-indicator" aria-hidden="true"></span>
+        {{ saveStatusLabel }}
+      </span>
       <button
-        class="tool-button"
-        :class="{ active: editor.isActive('bold') }"
+        class="formatting-toggle"
         type="button"
-        title="Negrito"
-        aria-label="Negrito"
-        :aria-pressed="editor.isActive('bold')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleBold().run()"
-      ><strong>B</strong></button>
-      <button
-        class="tool-button italic-tool"
-        :class="{ active: editor.isActive('italic') }"
-        type="button"
-        title="Itálico"
-        aria-label="Itálico"
-        :aria-pressed="editor.isActive('italic')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleItalic().run()"
-      >I</button>
-      <button
-        class="tool-button underline-tool"
-        :class="{ active: editor.isActive('underline') }"
-        type="button"
-        title="Sublinhado"
-        aria-label="Sublinhado"
-        :aria-pressed="editor.isActive('underline')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleUnderline().run()"
-      >U</button>
-      <button
-        class="tool-button"
-        :class="{ active: editor.isActive('strike') }"
-        type="button"
-        title="Riscado"
-        aria-label="Riscado"
-        :aria-pressed="editor.isActive('strike')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleStrike().run()"
-      >S</button>
-      <span class="toolbar-divider" aria-hidden="true"></span>
-      <button
-        class="tool-button"
-        :class="{ active: editor.isActive('bulletList') }"
-        type="button"
-        title="Lista com marcadores"
-        aria-label="Lista com marcadores"
-        :aria-pressed="editor.isActive('bulletList')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleBulletList().run()"
-      >• Lista</button>
-      <button
-        class="tool-button"
-        :class="{ active: editor.isActive('orderedList') }"
-        type="button"
-        title="Lista numerada"
-        aria-label="Lista numerada"
-        :aria-pressed="editor.isActive('orderedList')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleOrderedList().run()"
-      >1. Lista</button>
-      <button
-        class="tool-button"
-        :class="{ active: editor.isActive('blockquote') }"
-        type="button"
-        title="Citação em bloco"
-        aria-label="Citação em bloco"
-        :aria-pressed="editor.isActive('blockquote')"
-        @mousedown.prevent
-        @click="editor.chain().focus().toggleBlockquote().run()"
-      >Citação</button>
-      <button
-        class="tool-button"
-        type="button"
-        title="Adicionar ou editar link"
-        aria-label="Adicionar ou editar link"
-        @mousedown.prevent
-        @click="setLink"
-      >Link</button>
-      <span class="toolbar-divider" aria-hidden="true"></span>
-      <button
-        class="tool-button"
-        type="button"
-        title="Adicionar imagem"
-        aria-label="Adicionar imagem"
-        :disabled="isUploadingImage"
-        @mousedown.prevent
-        @click="selectImage"
-      >{{ isUploadingImage ? 'Enviando...' : 'Imagem' }}</button>
-      <input
-        ref="imageInput"
-        class="image-input"
-        type="file"
-        accept="image/*"
-        @change="handleImageUpload"
-      />
-      <button
-        class="tool-button"
-        type="button"
-        title="Inserir tabela com duas colunas"
-        aria-label="Inserir tabela com duas colunas"
-        @mousedown.prevent
-        @click="insertTable"
+        aria-controls="summary-formatting-toolbar"
+        :aria-expanded="showFormattingTools"
+        @click="showFormattingTools = !showFormattingTools"
       >
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
-          <path d="M2.5 6h11M6 3v10M10 3v10" stroke="currentColor" stroke-width="1.2"/>
+        <span class="formatting-toggle-mark" aria-hidden="true">Aa</span>
+        <span>Formatar</span>
+        <svg
+          class="formatting-chevron"
+          :class="{ expanded: showFormattingTools }"
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        Tabela
       </button>
-      <button
-        class="tool-button divider-tool"
-        type="button"
-        title="Inserir divisor colorido"
-        @mousedown.prevent
-        @click="insertDivider('accent')"
-      ><span class="divider-preview accent" aria-hidden="true"></span>Divisor</button>
-      <button
-        class="tool-button divider-tool"
-        type="button"
-        title="Inserir divisor fino cinza"
-        @mousedown.prevent
-        @click="insertDivider('subtle')"
-      ><span class="divider-preview subtle" aria-hidden="true"></span>Divisor fino</button>
-      <span class="toolbar-divider" aria-hidden="true"></span>
-      <button
-        v-for="callout in [
-          { kind: 'info', label: 'Importante' },
-          { kind: 'tip', label: 'Dica' },
-          { kind: 'observation', label: 'Observação' },
-          { kind: 'example', label: 'Exemplo' },
-          { kind: 'warning', label: 'Alerta' },
-        ]"
-        :key="callout.kind"
-        class="tool-button callout-tool"
-        type="button"
-        :title="`Criar bloco: ${callout.label}`"
-        @mousedown.prevent
-        @click="setCallout(callout.kind)"
-      >{{ callout.label }}</button>
     </div>
+    <Transition name="toolbar-reveal">
+      <div
+        v-if="editor"
+        v-show="showFormattingTools"
+        id="summary-formatting-toolbar"
+        class="editor-toolbar"
+        role="toolbar"
+        aria-label="Formatação do resumo"
+      >
+        <label class="block-style-label">
+          <span class="sr-only">Estilo do parágrafo</span>
+          <select aria-label="Estilo do parágrafo" @change="setBlockStyle">
+            <option value="paragraph">Texto</option>
+            <option value="1">Título</option>
+            <option value="2">Subtítulo</option>
+            <option value="3">Título pequeno</option>
+          </select>
+        </label>
+        <label class="block-style-label">
+          <span class="sr-only">Fonte do texto</span>
+          <select aria-label="Fonte do texto" @change="setFontFamily">
+            <option value="">Fonte padrão</option>
+            <option value="DM Sans">DM Sans</option>
+            <option value="Roboto">Roboto</option>
+            <option value="Playfair Display">Playfair Display</option>
+          </select>
+        </label>
+        <label class="block-style-label">
+          <span class="sr-only">Tamanho do texto</span>
+          <select aria-label="Tamanho do texto" @change="setFontSize">
+            <option value="">Tamanho padrão</option>
+            <option value="12px">12 px</option>
+            <option value="14px">14 px</option>
+            <option value="16px">16 px</option>
+            <option value="18px">18 px</option>
+            <option value="24px">24 px</option>
+            <option value="32px">32 px</option>
+          </select>
+        </label>
+        <label v-if="editor.isActive('image')" class="block-style-label">
+          <span class="sr-only">Largura da imagem selecionada</span>
+          <select
+            aria-label="Largura da imagem selecionada"
+            :value="editor.getAttributes('image').displayWidth || ''"
+            @change="setImageWidth"
+          >
+            <option value="">Tamanho original</option>
+            <option value="25%">25%</option>
+            <option value="33%">33%</option>
+            <option value="50%">50%</option>
+            <option value="66%">66%</option>
+            <option value="75%">75%</option>
+            <option value="100%">100%</option>
+          </select>
+        </label>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button
+          class="tool-button"
+          :class="{ active: editor.isActive('bold') }"
+          type="button"
+          title="Negrito"
+          aria-label="Negrito"
+          :aria-pressed="editor.isActive('bold')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleBold().run()"
+        ><strong>B</strong></button>
+        <button
+          class="tool-button italic-tool"
+          :class="{ active: editor.isActive('italic') }"
+          type="button"
+          title="Itálico"
+          aria-label="Itálico"
+          :aria-pressed="editor.isActive('italic')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleItalic().run()"
+        >I</button>
+        <button
+          class="tool-button underline-tool"
+          :class="{ active: editor.isActive('underline') }"
+          type="button"
+          title="Sublinhado"
+          aria-label="Sublinhado"
+          :aria-pressed="editor.isActive('underline')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleUnderline().run()"
+        >U</button>
+        <button
+          class="tool-button"
+          :class="{ active: editor.isActive('strike') }"
+          type="button"
+          title="Riscado"
+          aria-label="Riscado"
+          :aria-pressed="editor.isActive('strike')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleStrike().run()"
+        >S</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button
+          class="tool-button"
+          :class="{ active: editor.isActive('bulletList') }"
+          type="button"
+          title="Lista com marcadores"
+          aria-label="Lista com marcadores"
+          :aria-pressed="editor.isActive('bulletList')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleBulletList().run()"
+        >• Lista</button>
+        <button
+          class="tool-button"
+          :class="{ active: editor.isActive('orderedList') }"
+          type="button"
+          title="Lista numerada"
+          aria-label="Lista numerada"
+          :aria-pressed="editor.isActive('orderedList')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleOrderedList().run()"
+        >1. Lista</button>
+        <button
+          class="tool-button"
+          :class="{ active: editor.isActive('blockquote') }"
+          type="button"
+          title="Citação em bloco"
+          aria-label="Citação em bloco"
+          :aria-pressed="editor.isActive('blockquote')"
+          @mousedown.prevent
+          @click="editor.chain().focus().toggleBlockquote().run()"
+        >Citação</button>
+        <button
+          class="tool-button"
+          type="button"
+          title="Adicionar ou editar link"
+          aria-label="Adicionar ou editar link"
+          @mousedown.prevent
+          @click="setLink"
+        >Link</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button
+          class="tool-button"
+          type="button"
+          title="Adicionar imagem"
+          aria-label="Adicionar imagem"
+          :disabled="isUploadingImage"
+          @mousedown.prevent
+          @click="selectImage"
+        >{{ isUploadingImage ? 'Enviando...' : 'Imagem' }}</button>
+        <button
+          class="tool-button"
+          type="button"
+          title="Enviar duas imagens lado a lado"
+          aria-label="Enviar duas imagens lado a lado"
+          :disabled="isUploadingImage"
+          @mousedown.prevent
+          @click="selectImageRow"
+        >{{ isUploadingImage ? 'Enviando...' : 'Duas imagens' }}</button>
+        <input
+          ref="imageInput"
+          class="image-input"
+          type="file"
+          accept="image/*"
+          @change="handleImageUpload"
+        />
+        <input
+          ref="imageRowInput"
+          class="image-input"
+          type="file"
+          accept="image/*"
+          multiple
+          @change="handleImageRowUpload"
+        />
+        <button
+          class="tool-button"
+          type="button"
+          title="Inserir tabela com duas colunas"
+          aria-label="Inserir tabela com duas colunas"
+          @mousedown.prevent
+          @click="insertTable"
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M2.5 6h11M6 3v10M10 3v10" stroke="currentColor" stroke-width="1.2"/>
+          </svg>
+          Tabela
+        </button>
+        <button
+          class="tool-button divider-tool"
+          type="button"
+          title="Inserir divisor colorido"
+          @mousedown.prevent
+          @click="insertDivider('accent')"
+        ><span class="divider-preview accent" aria-hidden="true"></span>Divisor</button>
+        <button
+          class="tool-button divider-tool"
+          type="button"
+          title="Inserir divisor fino cinza"
+          @mousedown.prevent
+          @click="insertDivider('subtle')"
+        ><span class="divider-preview subtle" aria-hidden="true"></span>Divisor fino</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button
+          v-for="callout in [
+            { kind: 'info', label: 'Importante' },
+            { kind: 'tip', label: 'Dica' },
+            { kind: 'observation', label: 'Observação' },
+            { kind: 'example', label: 'Exemplo' },
+            { kind: 'warning', label: 'Alerta' },
+          ]"
+          :key="callout.kind"
+          class="tool-button callout-tool"
+          type="button"
+          :title="`Criar bloco: ${callout.label}`"
+          @mousedown.prevent
+          @click="setCallout(callout.kind)"
+        >{{ callout.label }}</button>
+      </div>
+    </Transition>
 
     <p v-if="editorError" class="editor-error" role="alert">{{ editorError }}</p>
     <EditorContent v-if="editor" :editor="editor" class="editor-content" />
@@ -349,11 +543,92 @@ async function handleImageUpload(event) {
 
 <style scoped>
 .summary-editor {
-  overflow: hidden;
-  margin-top: 16px;
+  overflow: visible;
+}
+
+.summary-editor-controls {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.content-save-status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.content-save-status.saving {
+  color: var(--subject-color);
+}
+
+.content-save-status.error {
+  color: #b54747;
+}
+
+.save-status-indicator {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .7;
+}
+
+.formatting-toggle {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 9px;
+  color: var(--text-soft);
   background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.formatting-toggle:hover,
+.formatting-toggle[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--subject-color) 35%, var(--border));
+  color: var(--subject-color);
+  background: color-mix(in srgb, var(--subject-color) 5%, var(--surface));
+}
+
+.formatting-toggle-mark {
+  font-family: var(--font-title);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.formatting-chevron {
+  transition: transform .15s ease;
+}
+
+.formatting-chevron.expanded {
+  transform: rotate(180deg);
+}
+
+.toolbar-reveal-enter-active,
+.toolbar-reveal-leave-active {
+  overflow: hidden;
+  transition: opacity .16s ease, transform .16s ease;
+}
+
+.toolbar-reveal-enter-from,
+.toolbar-reveal-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
 }
 
 .editor-toolbar {
@@ -362,9 +637,11 @@ async function handleImageUpload(event) {
   align-items: center;
   gap: 5px;
   overflow-x: hidden;
-  padding: 9px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-soft) 62%, var(--surface));
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-soft) 46%, var(--surface));
 }
 
 .block-style-label {
@@ -471,7 +748,7 @@ async function handleImageUpload(event) {
   min-width: 0;
   max-width: 100%;
   min-height: 290px;
-  padding: 7px 17px 18px;
+  padding: 16px 0 6px;
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -644,6 +921,18 @@ async function handleImageUpload(event) {
   border-radius: 9px;
 }
 
+.editor-content :deep(.tiptap [data-topic-image-row]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.editor-content :deep(.tiptap [data-topic-image-row] img) {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .editor-content :deep(.tiptap hr) {
   border: 0;
   border-top: 1px solid #b8bdc4;
@@ -668,7 +957,7 @@ async function handleImageUpload(event) {
 @media (max-width: 600px) {
   .editor-content {
     min-height: 240px;
-    padding-inline: 13px;
+    padding: 14px 0 4px;
   }
 
   .editor-content :deep(.tiptap) {

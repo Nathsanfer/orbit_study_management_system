@@ -28,6 +28,10 @@ async function removeUploadedFile(path) {
   if (error) throw error;
 }
 
+export async function deleteTopicAsset(path) {
+  await removeUploadedFile(path);
+}
+
 export async function uploadTopicImage(topicId, file) {
   if (file.size > maxTopicAssetSize) {
     throw new Error('A imagem deve ter no máximo 50 MB.');

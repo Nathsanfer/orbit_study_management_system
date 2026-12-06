@@ -6,6 +6,18 @@ export const TopicImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      displayWidth: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-display-width'),
+        renderHTML: ({ displayWidth }) => (
+          displayWidth
+            ? {
+                'data-display-width': displayWidth,
+                style: `width: ${displayWidth}`,
+              }
+            : {}
+        ),
+      },
       storagePath: {
         default: null,
         parseHTML: (element) => element.getAttribute('data-storage-path'),
@@ -14,6 +26,21 @@ export const TopicImage = Image.extend({
         ),
       },
     };
+  },
+});
+
+export const TopicImageRow = Node.create({
+  name: 'topicImageRow',
+  group: 'block',
+  content: 'image+',
+  isolating: true,
+
+  parseHTML() {
+    return [{ tag: 'div[data-topic-image-row]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-topic-image-row': '' }), 0];
   },
 });
 
