@@ -1,4 +1,4 @@
-const CACHE_NAME = 'orbit-study-v1';
+const CACHE_NAME = 'orbit-study-v2';
 const APP_SHELL_URLS = ['/', '/manifest.webmanifest', '/favicon.ico'];
 
 self.addEventListener('install', (event) => {
