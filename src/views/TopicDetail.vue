@@ -544,8 +544,9 @@ async function confirmDeleteTopic() {
 .topic-title-wrap {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .topic-title-actions {
@@ -571,8 +572,9 @@ async function confirmDeleteTopic() {
 .topic-heading h1 {
   margin: 4px 0 0;
   color: var(--text);
-  font: 500 clamp(30px, 3vw, 39px)/1.15 var(--font-title);
+  font: 500 clamp(24px, 5vw, 39px)/1.15 var(--font-title);
   letter-spacing: -.03em;
+  overflow-wrap: anywhere;
 }
 
 .topic-edit-trigger {
@@ -1035,6 +1037,26 @@ async function confirmDeleteTopic() {
   background: #433c2b;
 }
 
+@media (max-width: 600px) {
+  .topic-header {
+    margin-bottom: 20px;
+  }
+
+  .summary-section {
+    padding: 18px 16px 20px;
+    border-radius: 14px;
+  }
+
+  .mastery-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mastery-option {
+    min-height: 86px;
+    padding: 10px;
+  }
+}
+
 @media (max-width: 480px) {
   .topic-header {
     align-items: flex-start;
@@ -1052,10 +1074,6 @@ async function confirmDeleteTopic() {
     border-radius: 13px;
   }
 
-  .topic-heading h1 {
-    font-size: 30px;
-  }
-
   .topic-title-wrap {
     gap: 7px;
   }
@@ -1064,20 +1082,16 @@ async function confirmDeleteTopic() {
     padding: 16px;
   }
 
-  .summary-section {
-    padding: 18px 18px 22px;
-    border-radius: 14px;
-  }
-
   .topic-edit-dialog {
-    padding: 21px;
+    padding: 20px;
   }
 
-}
+  .topic-edit-actions {
+    justify-content: stretch;
+  }
 
-@media (max-width: 600px) {
-  .mastery-options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .topic-edit-actions button {
+    flex: 1;
   }
 }
 

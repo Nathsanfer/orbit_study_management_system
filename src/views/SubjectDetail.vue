@@ -374,8 +374,9 @@ async function createNewTopic() {
 .detail-title {
   margin: 0;
   color: var(--text);
-  font: 500 clamp(29px, 3vw, 38px)/1.13 var(--font-title);
+  font: 500 clamp(24px, 5vw, 38px)/1.13 var(--font-title);
   letter-spacing: -.035em;
+  overflow-wrap: anywhere;
 }
 
 .detail-summary {
@@ -817,24 +818,40 @@ async function createNewTopic() {
 @media (max-width: 720px) {
   .detail-overview {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 26px;
   }
 
   .topics-heading {
-    align-items: flex-start;
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .topics-heading-actions {
+    width: 100%;
     flex-wrap: wrap;
+    gap: 10px;
   }
 
   .topic-search-wrap {
-    width: min(100%, 210px);
+    flex: 1 1 200px;
+    width: auto;
+    height: 40px;
+  }
+
+  .topics-path {
+    display: none;
   }
 }
 
 @media (max-width: 480px) {
+  .detail-header {
+    margin-bottom: 20px;
+  }
+
   .detail-title-line {
     align-items: flex-start;
+    gap: 12px;
   }
 
   .detail-subject-icon {
@@ -843,10 +860,25 @@ async function createNewTopic() {
     border-radius: 13px;
   }
 
+  .overview-panel {
+    padding: 17px 18px;
+  }
+
+  .study-panel {
+    padding: 15px 18px;
+  }
+
+  .add-topic-button {
+    min-height: 40px;
+  }
+
   .topic-row {
     grid-template-columns: 32px minmax(0, 1fr) 14px;
+    grid-template-areas:
+      "index copy arrow"
+      "meta meta meta";
     gap: 10px;
-    padding: 13px 11px;
+    padding: 14px 13px;
   }
 
   .topic-index {
@@ -854,28 +886,39 @@ async function createNewTopic() {
     height: 32px;
   }
 
+  .topic-copy strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .topic-copy span {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
   .topic-meta {
     gap: 6px;
+    padding-top: 2px;
   }
 
   .topic-meta-chip {
-    min-height: 25px;
-    padding-inline: 7px;
-    font-size: 8px;
-  }
-
-  .topics-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .topics-heading-actions {
-    width: 100%;
-    justify-content: space-between;
+    min-height: 26px;
+    padding-inline: 8px;
+    font-size: 9px;
   }
 
   .topic-modal {
-    padding: 21px;
+    padding: 20px;
+  }
+
+  .topic-modal-actions {
+    justify-content: stretch;
+  }
+
+  .topic-modal-actions button {
+    flex: 1;
   }
 }
 </style>

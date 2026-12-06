@@ -161,22 +161,9 @@ button {
   transform: rotate(45deg);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   .breadcrumb {
-    min-height: 33px;
-    gap: 5px;
-    margin-bottom: 22px;
-    padding: 4px 6px 4px 9px;
-    font-size: 10px;
-  }
-
-  .breadcrumb a {
-    padding: 6px;
-  }
-
-  .breadcrumb [aria-current='page'] {
-    max-width: 58vw;
-    padding-inline: 8px;
+    display: none;
   }
 }
 
@@ -256,4 +243,21 @@ button {
   background: color-mix(in srgb, #b54141 6%, var(--surface));
   font-size: 10px;
   line-height: 1.55;
+}
+
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: 16px !important;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    touch-action: manipulation;
+  }
 }

@@ -954,6 +954,22 @@ async function handleImageRowUpload(event) {
   clip-path: inset(50%);
 }
 
+@media (max-width: 768px) {
+  .editor-content :deep(.tiptap) {
+    font-size: 16px;
+    line-height: 1.7;
+  }
+
+  .block-style-label select {
+    height: 36px;
+  }
+
+  .tool-button {
+    min-width: 34px;
+    height: 34px;
+  }
+}
+
 @media (max-width: 600px) {
   .editor-content {
     min-height: 240px;
@@ -962,6 +978,10 @@ async function handleImageRowUpload(event) {
 
   .editor-content :deep(.tiptap) {
     min-height: 215px;
+  }
+
+  .editor-content :deep(.tiptap [data-topic-image-row]) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
