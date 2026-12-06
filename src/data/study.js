@@ -5,7 +5,7 @@ import { normalizeSubjectIconName } from '@/lib/icons.js';
 export async function loadStudySessions(start, end) {
   const { data, error } = await getSupabase()
     .from('sessoes_estudos')
-    .select('id,data_inicio,data_fim,duracao,status,topicos!inner(titulo,materias!inner(nome,icone,cor))')
+    .select('id,data_inicio,data_fim,duracao,status,topicos!inner(id,titulo,materias!inner(id,nome,icone,cor))')
     .gte('data_inicio', start.toISOString())
     .lt('data_inicio', end.toISOString())
     .order('data_inicio');
@@ -25,8 +25,10 @@ export async function loadStudySessions(start, end) {
       endedAt: session.data_fim ? new Date(session.data_fim) : null,
       minutes: Math.floor((recordedSeconds + activeSeconds) / 60),
       status: session.status,
+      topicId: session.topicos.id,
       topic: session.topicos.titulo,
       subject: {
+        id: session.topicos.materias.id,
         name: session.topicos.materias.nome,
         icon: normalizeSubjectIconName(session.topicos.materias.icone),
         color: session.topicos.materias.cor || subjectColors[index % subjectColors.length],
