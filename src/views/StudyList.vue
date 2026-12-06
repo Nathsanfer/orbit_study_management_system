@@ -9,6 +9,17 @@ const newItem = ref('');
 const selectedSubjectId = ref('');
 const isLoading = ref(true);
 const errorMessage = ref('');
+const showEditDialog = ref(false);
+const showDeleteDialog = ref(false);
+const openMenuItemId = ref(null);
+const editingItem = ref(null);
+const itemToDelete = ref(null);
+const editItemName = ref('');
+const editSubjectId = ref('');
+const isSavingEdit = ref(false);
+const isDeletingItem = ref(false);
+const editErrorMessage = ref('');
+const deleteErrorMessage = ref('');
 
 onMounted(loadData);
 
@@ -78,6 +89,108 @@ async function addItem() {
   }
 }
 
+function openEditDialog(item) {
+  closeItemMenu();
+  editingItem.value = item;
+  editItemName.value = item.name;
+  editSubjectId.value = item.subjectId;
+  editErrorMessage.value = '';
+  showEditDialog.value = true;
+}
+
+function closeEditDialog() {
+  if (isSavingEdit.value) return;
+  showEditDialog.value = false;
+  editingItem.value = null;
+  editErrorMessage.value = '';
+}
+
+async function saveItemChanges() {
+  if (!editingItem.value) return;
+
+  const name = editItemName.value.trim();
+  if (!name) {
+    editErrorMessage.value = 'Informe o nome do item.';
+    return;
+  }
+
+  isSavingEdit.value = true;
+  editErrorMessage.value = '';
+  try {
+    const { data, error } = await getSupabase()
+      .from('itens_lista')
+      .update({ titulo: name, id_materia: editSubjectId.value })
+      .eq('id', editingItem.value.id)
+      .select('id,id_materia,titulo,status,posicao,materias(nome)')
+      .single();
+    if (error) throw error;
+
+    const itemIndex = items.value.findIndex((item) => item.id === data.id);
+    if (itemIndex === -1) throw new Error('O item atualizado não foi encontrado na lista.');
+
+    items.value[itemIndex] = {
+      ...items.value[itemIndex],
+      subjectId: data.id_materia,
+      subjectName: data.materias.nome,
+      subjectColor: subjects.value.find((subject) => subject.id === data.id_materia)?.color,
+      name: data.titulo,
+    };
+    showEditDialog.value = false;
+    editingItem.value = null;
+  } catch (error) {
+    editErrorMessage.value = getErrorMessage(error);
+  } finally {
+    isSavingEdit.value = false;
+  }
+}
+
+function openDeleteDialog(item) {
+  closeItemMenu();
+  itemToDelete.value = item;
+  deleteErrorMessage.value = '';
+  showDeleteDialog.value = true;
+}
+
+function closeDeleteDialog() {
+  if (isDeletingItem.value) return;
+  showDeleteDialog.value = false;
+  itemToDelete.value = null;
+  deleteErrorMessage.value = '';
+}
+
+function toggleItemMenu(item) {
+  openMenuItemId.value = openMenuItemId.value === item.id ? null : item.id;
+}
+
+function closeItemMenu() {
+  openMenuItemId.value = null;
+}
+
+async function confirmDeleteItem() {
+  if (!itemToDelete.value || isDeletingItem.value) return;
+
+  isDeletingItem.value = true;
+  deleteErrorMessage.value = '';
+  try {
+    const { error } = await getSupabase()
+      .from('itens_lista')
+      .delete()
+      .eq('id', itemToDelete.value.id)
+      .select('id')
+      .single();
+    if (error) throw error;
+
+    const deletedItemId = itemToDelete.value.id;
+    items.value = items.value.filter((item) => item.id !== deletedItemId);
+    showDeleteDialog.value = false;
+    itemToDelete.value = null;
+  } catch (error) {
+    deleteErrorMessage.value = getErrorMessage(error);
+  } finally {
+    isDeletingItem.value = false;
+  }
+}
+
 async function updateStatus(item) {
   const updatedDone = item.done;
   item.isUpdating = true;
@@ -100,7 +213,7 @@ async function updateStatus(item) {
 </script>
 
 <template>
-  <section class="study-list-page">
+  <section class="study-list-page" @click="closeItemMenu">
     <nav class="breadcrumb" aria-label="Caminho de navegação">
       <span>Seu espaço</span>
       <span class="breadcrumb-separator" aria-hidden="true">/</span>
@@ -147,7 +260,7 @@ async function updateStatus(item) {
           v-for="(item, index) in items"
           :key="item.id"
           class="study-item"
-          :class="{ completed: item.done }"
+          :class="{ completed: item.done, 'menu-open': openMenuItemId === item.id }"
           :style="{ '--subject-color': item.subjectColor || 'var(--accent)' }"
         >
           <span class="topic-index" aria-hidden="true">
@@ -164,6 +277,36 @@ async function updateStatus(item) {
           </label>
           <div class="item-meta">
             <span class="item-subject">{{ item.subjectName }}</span>
+            <div class="item-actions">
+              <div class="item-menu-wrap" @keydown.esc.stop.prevent="closeItemMenu">
+                <button
+                  class="item-action-button"
+                  type="button"
+                  :aria-label="`Mais opções para ${item.name}`"
+                  :aria-expanded="openMenuItemId === item.id"
+                  aria-haspopup="menu"
+                  :disabled="item.isUpdating"
+                  @click.stop="toggleItemMenu(item)"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <circle cx="8" cy="3" r="1.3" />
+                    <circle cx="8" cy="8" r="1.3" />
+                    <circle cx="8" cy="13" r="1.3" />
+                  </svg>
+                </button>
+                <div v-if="openMenuItemId === item.id" class="item-menu" role="menu">
+                  <button type="button" role="menuitem" @click="openEditDialog(item)">Editar</button>
+                  <button
+                    class="item-menu-delete"
+                    type="button"
+                    role="menuitem"
+                    @click="openDeleteDialog(item)"
+                  >
+                    Excluir
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </li>
       </ul>
@@ -173,6 +316,106 @@ async function updateStatus(item) {
         <p>Adicione uma matéria ou tópico para organizar seus próximos estudos.</p>
       </div>
     </section>
+
+    <div
+      v-if="showEditDialog"
+      class="item-modal-backdrop"
+      @click.self="closeEditDialog"
+      @keydown.esc="closeEditDialog"
+    >
+      <section
+        class="item-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-item-title"
+      >
+        <div class="item-modal-heading">
+          <div>
+            <p class="page-eyebrow">Lista de estudos</p>
+            <h2 id="edit-item-title">Editar item</h2>
+          </div>
+          <button
+            class="item-modal-close"
+            type="button"
+            aria-label="Fechar"
+            :disabled="isSavingEdit"
+            @click="closeEditDialog"
+          >
+            ×
+          </button>
+        </div>
+        <form class="item-modal-form" @submit.prevent="saveItemChanges">
+          <p v-if="editErrorMessage" class="modal-error" role="alert">{{ editErrorMessage }}</p>
+          <label for="edit-item-name">Nome do item</label>
+          <input
+            id="edit-item-name"
+            v-model="editItemName"
+            type="text"
+            maxlength="100"
+            required
+            autofocus
+          />
+          <label for="edit-item-subject">Matéria</label>
+          <select id="edit-item-subject" v-model="editSubjectId" required>
+            <option v-for="subject in subjects" :key="subject.id" :value="subject.id">
+              {{ subject.name }}
+            </option>
+          </select>
+          <div class="item-modal-actions">
+            <button class="secondary-button" type="button" :disabled="isSavingEdit" @click="closeEditDialog">
+              Cancelar
+            </button>
+            <button class="primary-button" type="submit" :disabled="isSavingEdit">
+              {{ isSavingEdit ? 'Salvando...' : 'Salvar alterações' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div
+      v-if="showDeleteDialog"
+      class="item-modal-backdrop"
+      @click.self="closeDeleteDialog"
+      @keydown.esc="closeDeleteDialog"
+    >
+      <section
+        class="item-modal delete-item-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-item-title"
+      >
+        <div class="item-modal-heading">
+          <div>
+            <p class="page-eyebrow">Ação permanente</p>
+            <h2 id="delete-item-title">Excluir item?</h2>
+          </div>
+          <button
+            class="item-modal-close"
+            type="button"
+            aria-label="Fechar"
+            :disabled="isDeletingItem"
+            @click="closeDeleteDialog"
+          >
+            ×
+          </button>
+        </div>
+        <p class="delete-item-copy">
+          O item <strong>{{ itemToDelete?.name }}</strong> será removido da sua lista.
+        </p>
+        <p v-if="deleteErrorMessage" class="modal-error" role="alert">
+          Não foi possível excluir o item: {{ deleteErrorMessage }}
+        </p>
+        <div class="item-modal-actions">
+          <button class="secondary-button" type="button" :disabled="isDeletingItem" @click="closeDeleteDialog">
+            Cancelar
+          </button>
+          <button class="danger-button" type="button" :disabled="isDeletingItem" @click="confirmDeleteItem">
+            {{ isDeletingItem ? 'Excluindo...' : 'Excluir item' }}
+          </button>
+        </div>
+      </section>
+    </div>
   </section>
 </template>
 
@@ -196,7 +439,7 @@ async function updateStatus(item) {
 }
 
 .list-panel {
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
@@ -268,11 +511,15 @@ async function updateStatus(item) {
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 88px;
-  grid-template-columns: 38px minmax(0, 1fr) minmax(80px, 30%);
+  min-height: 94px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-areas:
+    "index label"
+    "index meta";
   align-items: center;
-  gap: 13px;
-  overflow: hidden;
+  column-gap: 13px;
+  row-gap: 8px;
+  overflow: visible;
   padding: 14px 15px 14px 17px;
   border: 1px solid var(--border);
   border-radius: 15px;
@@ -303,6 +550,8 @@ async function updateStatus(item) {
 }
 
 .topic-index {
+  grid-area: index;
+  align-self: center;
   display: grid;
   width: 38px;
   height: 38px;
@@ -320,6 +569,7 @@ async function updateStatus(item) {
 }
 
 .item-label {
+  grid-area: label;
   display: flex;
   min-width: 0;
   align-items: center;
@@ -376,15 +626,101 @@ async function updateStatus(item) {
 }
 
 .item-meta {
-  justify-self: end;
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
+}
+
+.item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+}
+
+.item-action-button {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  cursor: pointer;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+
+.item-action-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--subject-color) 35%, var(--border));
+  color: var(--subject-color);
+  background: color-mix(in srgb, var(--subject-color) 8%, var(--surface));
+}
+
+.item-menu-wrap {
+  position: relative;
+}
+
+.study-item.menu-open {
+  z-index: 5;
+}
+
+.item-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 132px;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 10px 24px rgb(34 28 45 / 14%);
+}
+
+.item-menu button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-soft);
+  background: transparent;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-menu button:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.item-menu .item-menu-delete {
+  color: #b54747;
+}
+
+.item-menu .item-menu-delete:hover {
+  color: #9d3838;
+  background: color-mix(in srgb, #b54747 8%, var(--surface));
+}
+
+.item-action-button:disabled {
+  cursor: not-allowed;
+  opacity: .5;
 }
 
 .item-subject {
+  min-width: 0;
+  max-width: 100%;
   position: relative;
   display: inline-flex;
-  min-width: 0;
   align-items: center;
   gap: 6px;
   overflow: hidden;
@@ -464,7 +800,8 @@ async function updateStatus(item) {
   }
 
   .study-item {
-    grid-template-columns: 34px minmax(0, 1fr) minmax(64px, 31%);
+    min-height: 92px;
+    grid-template-columns: 34px minmax(0, 1fr);
     gap: 9px;
   }
 
@@ -475,6 +812,165 @@ async function updateStatus(item) {
 
   .item-subject {
     font-size: 8px;
+  }
+
+  .item-action-button {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+.item-modal-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 18px;
+  background: rgb(31 20 34 / 48%);
+  backdrop-filter: blur(4px);
+}
+
+.item-modal {
+  width: min(100%, 460px);
+  max-height: min(90vh, 620px);
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgb(21 12 23 / 25%);
+}
+
+.item-modal-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.item-modal-heading .page-eyebrow {
+  margin: 0;
+}
+
+.item-modal-heading h2 {
+  margin: 5px 0 0;
+  color: var(--text);
+  font: 500 23px/1.2 var(--font-title);
+}
+
+.item-modal-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-soft);
+  background: var(--surface);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.item-modal-close:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.item-modal-form {
+  display: grid;
+  gap: 9px;
+}
+
+.item-modal-form label {
+  color: var(--text-soft);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.item-modal-form input,
+.item-modal-form select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg);
+  font-size: 11px;
+}
+
+.item-modal-form input:focus,
+.item-modal-form select:focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.item-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 13px;
+}
+
+.delete-item-copy {
+  margin: 0 0 16px;
+  color: var(--text-soft);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.delete-item-copy strong {
+  color: var(--text);
+}
+
+.modal-error {
+  margin: 0 0 10px;
+  color: #b54747;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.danger-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 15px;
+  border: 1px solid #b54747;
+  border-radius: 8px;
+  color: #fff;
+  background: #b54747;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: #9d3838;
+}
+
+.danger-button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+@media (max-width: 480px) {
+  .item-modal {
+    padding: 20px;
+  }
+
+  .item-modal-actions {
+    justify-content: stretch;
+  }
+
+  .item-modal-actions button {
+    flex: 1;
   }
 }
 </style>

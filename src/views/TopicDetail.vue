@@ -270,11 +270,6 @@ async function confirmDeleteTopic() {
   }
 }
 
-function contentSaveLabel() {
-  if (contentSaveStatus.value === 'saving') return 'Salvando...';
-  if (contentSaveStatus.value === 'error') return 'Não foi possível salvar';
-  return 'Salvo';
-}
 </script>
 
 <template>
@@ -333,30 +328,21 @@ function contentSaveLabel() {
     </header>
 
     <div class="topic-layout">
-      <StudyTimer class="topic-timer" :key="topic.id" :topic-id="topic.id" />
-
       <main class="topic-main">
         <section class="topic-section summary-section">
-          <div class="summary-heading">
-            <div class="section-title">
-              <span class="section-icon summary-icon" aria-hidden="true">✦</span>
-              <div>
-                <p class="section-eyebrow">Essencial</p>
-                <h2>Resumo</h2>
-              </div>
-            </div>
-            <span class="content-save-status" :class="contentSaveStatus">{{ contentSaveLabel() }}</span>
-          </div>
           <TopicSummaryEditor
             :key="topic.id"
             :topic-id="topic.id"
             :model-value="summaryContent"
+            :save-status="contentSaveStatus"
             @update:model-value="scheduleContentSave({ resumo_rich: $event })"
           />
           <p v-if="contentSaveError" class="content-save-error" role="alert">
             Não foi possível salvar seu conteúdo: {{ contentSaveError }}
           </p>
         </section>
+
+        <StudyTimer class="topic-timer" :key="topic.id" :topic-id="topic.id" />
 
         <section class="topic-section mastery-section">
           <div class="section-title">
@@ -686,27 +672,28 @@ function contentSaveLabel() {
 }
 
 .summary-section {
-  background: color-mix(in srgb, var(--subject-color) 4%, var(--surface));
+  padding: 24px 28px 28px;
+  border: 1px solid color-mix(in srgb, var(--subject-color) 12%, var(--border));
+  border-radius: 16px;
+  background: #FFFDFB;
+  box-shadow:
+    0 12px 32px rgb(55 32 42 / 4%),
+    0 2px 6px rgb(55 32 42 / 2.5%);
+  transition: border-color .2s ease, box-shadow .2s ease;
 }
 
-.summary-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.summary-section:focus-within {
+  border-color: color-mix(in srgb, var(--subject-color) 30%, var(--border));
+  box-shadow:
+    0 16px 38px rgb(55 32 42 / 6%),
+    0 2px 8px rgb(55 32 42 / 3%);
 }
 
-.content-save-status {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 9px;
+:global(:root[data-theme='dark']) .summary-section {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--subject-color) 18%, var(--border));
 }
 
-.content-save-status.saving {
-  color: var(--subject-color);
-}
-
-.content-save-status.error,
 .content-save-error {
   color: #b54747;
 }
@@ -1077,9 +1064,9 @@ function contentSaveLabel() {
     padding: 16px;
   }
 
-  .summary-heading {
-    align-items: flex-start;
-    flex-wrap: wrap;
+  .summary-section {
+    padding: 18px 18px 22px;
+    border-radius: 14px;
   }
 
   .topic-edit-dialog {
