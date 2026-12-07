@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { loadSubjects, subjects } from '@/data/subjects.js';
 import { getErrorMessage, getSupabase } from '@/lib/supabase.js';
@@ -7,6 +7,7 @@ import { getErrorMessage, getSupabase } from '@/lib/supabase.js';
 const items = ref([]);
 const newItem = ref('');
 const selectedSubjectId = ref('');
+const filterSubjectId = ref('all');
 const isLoading = ref(true);
 const errorMessage = ref('');
 const showEditDialog = ref(false);
@@ -20,6 +21,27 @@ const isSavingEdit = ref(false);
 const isDeletingItem = ref(false);
 const editErrorMessage = ref('');
 const deleteErrorMessage = ref('');
+
+const filterSubjects = computed(() => {
+  const counts = new Map();
+  for (const item of items.value) {
+    counts.set(item.subjectId, (counts.get(item.subjectId) ?? 0) + 1);
+  }
+
+  return subjects.value
+    .filter((subject) => counts.has(subject.id))
+    .map((subject) => ({
+      id: subject.id,
+      name: subject.name,
+      color: subject.color,
+      count: counts.get(subject.id),
+    }));
+});
+
+const filteredItems = computed(() => {
+  if (filterSubjectId.value === 'all') return items.value;
+  return items.value.filter((item) => item.subjectId === filterSubjectId.value);
+});
 
 onMounted(loadData);
 
@@ -254,10 +276,37 @@ async function updateStatus(item) {
         <RouterLink :to="{ name: 'subjects' }">Criar matéria</RouterLink>
       </div>
 
+      <div v-if="!isLoading && items.length" class="subject-filter-bar" role="group" aria-label="Filtrar itens por matéria">
+        <button
+          class="filter-chip"
+          :class="{ active: filterSubjectId === 'all' }"
+          type="button"
+          :aria-pressed="filterSubjectId === 'all'"
+          @click="filterSubjectId = 'all'"
+        >
+          <span>Todas</span>
+          <span class="filter-count">{{ items.length }}</span>
+        </button>
+        <button
+          v-for="subject in filterSubjects"
+          :key="subject.id"
+          class="filter-chip"
+          :class="{ active: filterSubjectId === subject.id }"
+          :style="{ '--subject-color': subject.color || 'var(--accent)' }"
+          type="button"
+          :aria-pressed="filterSubjectId === subject.id"
+          @click="filterSubjectId = subject.id"
+        >
+          <span class="filter-dot" aria-hidden="true"></span>
+          <span>{{ subject.name }}</span>
+          <span class="filter-count">{{ subject.count }}</span>
+        </button>
+      </div>
+
       <div v-if="isLoading" class="empty-state" role="status">Carregando sua lista...</div>
-      <ul v-else-if="items.length" class="study-items">
+      <ul v-else-if="filteredItems.length" class="study-items">
         <li
-          v-for="(item, index) in items"
+          v-for="(item, index) in filteredItems"
           :key="item.id"
           class="study-item"
           :class="{ completed: item.done, 'menu-open': openMenuItemId === item.id }"
@@ -310,6 +359,14 @@ async function updateStatus(item) {
           </div>
         </li>
       </ul>
+
+      <div v-else-if="items.length && !errorMessage" class="empty-state">
+        <h2>Nenhum item nesta matéria</h2>
+        <p>Você não tem itens cadastrados para o filtro selecionado.</p>
+        <button class="secondary-button" type="button" @click="filterSubjectId = 'all'">
+          Mostrar todas as matérias
+        </button>
+      </div>
 
       <div v-else-if="!errorMessage" class="empty-state">
         <h2>Sua lista está vazia</h2>
@@ -496,6 +553,71 @@ async function updateStatus(item) {
 
 .add-form input::placeholder {
   color: var(--muted);
+}
+
+.subject-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 22px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-soft) 35%, var(--surface));
+}
+
+.filter-chip {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-soft);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease, transform .18s ease;
+}
+
+.filter-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--subject-color, var(--accent)) 36%, var(--border));
+  color: var(--text);
+}
+
+.filter-chip.active {
+  border-color: color-mix(in srgb, var(--subject-color, var(--accent)) 45%, var(--border));
+  color: var(--subject-color, var(--accent));
+  background: color-mix(in srgb, var(--subject-color, var(--accent)) 11%, var(--surface));
+  font-weight: 600;
+}
+
+:global(:root[data-theme='dark']) .filter-chip.active {
+  color: color-mix(in srgb, var(--subject-color, var(--accent)) 65%, white);
+}
+
+.filter-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--subject-color, var(--accent));
+}
+
+.filter-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.filter-chip.active .filter-count {
+  color: inherit;
+  background: color-mix(in srgb, var(--subject-color, var(--accent)) 14%, transparent);
 }
 
 .study-items {
@@ -792,6 +914,21 @@ async function updateStatus(item) {
 
   .study-items {
     padding: 15px;
+  }
+
+  .subject-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 12px 15px;
+    scrollbar-width: none;
+  }
+
+  .subject-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-chip {
+    flex: 0 0 auto;
   }
 
   .study-item {
