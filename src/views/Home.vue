@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import logo from '@/assets/logo1.png';
 import { loadEssays } from '@/data/essays.js';
 import { loadStudySessions } from '@/data/study.js';
 import { loadSubjects } from '@/data/subjects.js';
@@ -18,6 +19,17 @@ const totalTopics = computed(() =>
 );
 const pendingItems = computed(() => studyItems.value.filter((item) => !item.done));
 const completedItems = computed(() => studyItems.value.filter((item) => item.done).length);
+const gradedEssays = computed(() => essays.value.filter((essay) =>
+  essay.score !== null && essay.score !== undefined && Number.isFinite(Number(essay.score)),
+));
+const averageEssayScore = computed(() => {
+  if (!gradedEssays.value.length) return null;
+  const total = gradedEssays.value.reduce((sum, essay) => sum + Number(essay.score), 0);
+  return new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(total / gradedEssays.value.length);
+});
 const listProgress = computed(() => studyItems.value.length
   ? Math.round((completedItems.value / studyItems.value.length) * 100)
   : 0);
@@ -106,7 +118,7 @@ function formatSessionDate(date) {
       <div class="hero-art" aria-hidden="true">
         <span class="orbit orbit-outer"></span>
         <span class="orbit orbit-inner"></span>
-        <span class="orbit-core"><span>O</span></span>
+        <span class="orbit-core"><img :src="logo" alt="" /></span>
         <span class="orbit-spark orbit-spark-one">✦</span>
         <span class="orbit-spark orbit-spark-two">✧</span>
       </div>
@@ -221,10 +233,22 @@ function formatSessionDate(date) {
                 <strong>{{ subject.name }}</strong>
                 <span>{{ subject.topics.length }} {{ subject.topics.length === 1 ? 'tópico' : 'tópicos' }}</span>
               </span>
-              <span class="subject-progress-track" aria-label="Progresso da lista">
-                <span :style="{ width: `${subject.progress}%` }"></span>
+              <span class="subject-progress-meter">
+                <span class="subject-progress-meta">
+                  <span class="subject-progress-label">Lista concluída</span>
+                  <strong class="subject-progress-value">{{ subject.progress }}%</strong>
+                </span>
+                <span
+                  class="subject-progress-track"
+                  role="progressbar"
+                  :aria-label="`Progresso da lista de ${subject.name}`"
+                  :aria-valuenow="subject.progress"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
+                  <span :style="{ width: `${subject.progress}%` }"></span>
+                </span>
               </span>
-              <strong class="subject-progress-value">{{ subject.progress }}%</strong>
             </RouterLink>
           </div>
           <div v-else class="panel-empty">
@@ -331,6 +355,29 @@ function formatSessionDate(date) {
           <div v-else class="panel-empty">
             <p>Suas redações e avaliações ficam reunidas neste espaço.</p>
             <RouterLink :to="{ name: 'essays' }">Criar redação <span aria-hidden="true">→</span></RouterLink>
+          </div>
+        </section>
+
+        <section class="dashboard-panel essay-average-panel" aria-labelledby="essay-average-title">
+          <div class="essay-average-copy">
+            <p class="page-eyebrow">Desempenho</p>
+            <h2 id="essay-average-title">Média das redações</h2>
+            <span class="essay-average-count">
+              {{ isLoading ? 'Calculando...' : `${gradedEssays.length} ${gradedEssays.length === 1 ? 'redação avaliada' : 'redações avaliadas'}` }}
+            </span>
+          </div>
+          <div
+            class="essay-average-value"
+            :aria-label="isLoading
+              ? 'Carregando média das redações'
+              : averageEssayScore
+                ? `Média das redações: ${averageEssayScore} de 1000`
+                : 'Ainda não há redações avaliadas para calcular a média'"
+          >
+            <strong :class="{ 'is-empty': !isLoading && !averageEssayScore }">
+              {{ isLoading ? '—' : averageEssayScore ?? 'Sem notas' }}
+            </strong>
+            <span v-if="!isLoading && averageEssayScore">/1000</span>
           </div>
         </section>
       </div>
@@ -462,9 +509,10 @@ function formatSessionDate(date) {
   transform: translate(-50%, -50%) rotate(-8deg);
 }
 
-.orbit-core span {
-  font: 700 34px var(--font-title);
-  letter-spacing: -.08em;
+.orbit-core img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
   transform: rotate(8deg);
 }
 
@@ -702,6 +750,57 @@ function formatSessionDate(date) {
   font-size: 9px;
 }
 
+.essay-average-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.essay-average-copy .page-eyebrow {
+  margin: 0 0 4px;
+}
+
+.essay-average-copy h2 {
+  margin: 0;
+  color: var(--text);
+  font: 500 14px/1.3 var(--font-title);
+  letter-spacing: -.02em;
+}
+
+.essay-average-count {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.essay-average-value {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.essay-average-value strong {
+  font: 700 22px/1 var(--font-title);
+  letter-spacing: -.035em;
+}
+
+.essay-average-value strong.is-empty {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.essay-average-value span {
+  color: var(--muted);
+  font: 500 9px var(--font-title);
+}
+
 .subject-progress-list,
 .session-list,
 .next-steps-list,
@@ -711,7 +810,7 @@ function formatSessionDate(date) {
 
 .subject-progress-row {
   display: grid;
-  grid-template-columns: 8px minmax(100px, 1fr) minmax(48px, .75fr) 34px;
+  grid-template-columns: 8px minmax(100px, 1fr) minmax(85px, .85fr);
   align-items: center;
   gap: 11px;
   padding: 12px 0;
@@ -773,6 +872,27 @@ function formatSessionDate(date) {
   white-space: nowrap;
 }
 
+.subject-progress-meter {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.subject-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.subject-progress-label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .subject-progress-track {
   height: 5px;
   overflow: hidden;
@@ -788,9 +908,11 @@ function formatSessionDate(date) {
 }
 
 .subject-progress-value {
-  color: var(--text-soft);
-  font: 600 9px var(--font-title);
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--subject-color) 65%, var(--text));
+  font: 700 11px/1 var(--font-title);
   text-align: right;
+  white-space: nowrap;
 }
 
 .weekly-time {
@@ -977,8 +1099,9 @@ function formatSessionDate(date) {
     border-radius: 19px;
   }
 
-  .orbit-core span {
-    font-size: 27px;
+  .orbit-core img {
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -992,14 +1115,36 @@ function formatSessionDate(date) {
     padding: 25px 22px;
   }
 
+  .orbit-inner {
+    margin-top: 0px;
+  }
+
+  .orbit-core {
+    margin-top: -1px;
+    margin-left: 0px;
+  }
+
+  .orbit-outer {
+    margin-top: 0px;
+  }
+
   .hero-art {
     position: absolute;
-    right: -49px;
-    bottom: -48px;
+    right: -29px;
+    bottom: -22px;
     width: 155px;
     height: 155px;
     margin: 0;
-    opacity: .4;
+    opacity: .72;
+  }
+
+  .orbit-spark-one {
+    top: 26px;
+  }
+
+  .orbit-spark-two {
+    bottom: 27px;
+    left: 31px;
   }
 
   .home-title {
@@ -1084,7 +1229,7 @@ function formatSessionDate(date) {
   }
 
   .subject-progress-row {
-    grid-template-columns: 7px minmax(85px, 1fr) minmax(35px, .6fr) 30px;
+    grid-template-columns: 7px minmax(85px, 1fr) minmax(75px, .7fr);
     gap: 8px;
   }
 
