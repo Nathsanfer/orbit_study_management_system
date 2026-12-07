@@ -885,6 +885,7 @@ async function handleImageRowUpload(event) {
 }
 
 .editor-content {
+  container-type: inline-size;
   min-width: 0;
   max-width: 100%;
   min-height: 290px;
@@ -1026,11 +1027,12 @@ async function handleImageRowUpload(event) {
 .editor-content :deep(.tiptap th),
 .editor-content :deep(.tiptap td) {
   min-width: 0;
-  padding: 8px 10px;
+  padding: 4px 8px;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
+  line-height: 1.35;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1110,12 +1112,7 @@ async function handleImageRowUpload(event) {
   }
 }
 
-@media (max-width: 600px) {
-  .editor-content {
-    min-height: 240px;
-    padding: 14px 0 4px;
-  }
-
+@container (max-width: 700px) {
   .editor-content :deep(.tiptap .tableWrapper) {
     width: 100%;
     overflow-x: auto;
@@ -1154,10 +1151,22 @@ async function handleImageRowUpload(event) {
   .editor-content :deep(.tiptap th),
   .editor-content :deep(.tiptap td) {
     min-width: 120px;
-    padding: 10px 12px;
-    font-size: 14px;
+    padding: 2px 8px;
+    font-size: 12px;
+    line-height: 1.25;
     overflow-wrap: break-word;
     word-break: normal;
+  }
+
+  .editor-content :deep(.tiptap tr[data-row-height]) {
+    height: auto !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .editor-content {
+    min-height: 240px;
+    padding: 14px 0 4px;
   }
 
   .editor-content :deep(.tiptap) {
