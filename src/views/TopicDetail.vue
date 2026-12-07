@@ -564,7 +564,7 @@ async function confirmDeleteTopic() {
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--subject-color) 20%, transparent);
   border-radius: 15px;
-  color: var(--subject-color);
+  color: color-mix(in srgb, var(--subject-color) 65%, var(--text));
   background: color-mix(in srgb, var(--subject-color) 11%, var(--surface));
   font: 600 22px var(--font-title);
 }
@@ -677,7 +677,7 @@ async function confirmDeleteTopic() {
   padding: 24px 28px 28px;
   border: 1px solid color-mix(in srgb, var(--subject-color) 12%, var(--border));
   border-radius: 16px;
-  background: #FFFDFB;
+  background: var(--surface);
   box-shadow:
     0 12px 32px rgb(55 32 42 / 4%),
     0 2px 6px rgb(55 32 42 / 2.5%);
@@ -689,11 +689,6 @@ async function confirmDeleteTopic() {
   box-shadow:
     0 16px 38px rgb(55 32 42 / 6%),
     0 2px 8px rgb(55 32 42 / 3%);
-}
-
-:global(:root[data-theme='dark']) .summary-section {
-  background: var(--surface);
-  border-color: color-mix(in srgb, var(--subject-color) 18%, var(--border));
 }
 
 .content-save-error {
@@ -727,19 +722,19 @@ async function confirmDeleteTopic() {
 }
 
 .summary-icon {
-  color: var(--subject-color);
+  color: color-mix(in srgb, var(--subject-color) 65%, var(--text));
   background: color-mix(in srgb, var(--subject-color) 12%, var(--surface));
   font-size: 15px;
 }
 
 .notes-icon {
-  color: #806b96;
-  background: #f0eaf4;
+  color: color-mix(in srgb, #806b96 65%, var(--text));
+  background: color-mix(in srgb, #806b96 12%, var(--surface));
 }
 
 .mastery-icon {
-  color: #a2883f;
-  background: #f5f0df;
+  color: color-mix(in srgb, #a2883f 65%, var(--text));
+  background: color-mix(in srgb, #a2883f 14%, var(--surface));
 }
 
 .section-eyebrow {
@@ -1025,16 +1020,6 @@ async function confirmDeleteTopic() {
 .danger-button:disabled {
   cursor: wait;
   opacity: .7;
-}
-
-:global(:root[data-theme='dark']) .topic-subject-icon,
-:global(:root[data-theme='dark']) .summary-icon {
-  color: color-mix(in srgb, var(--subject-color) 60%, white);
-}
-
-:global(:root[data-theme='dark']) .mastery-icon {
-  color: #d3b86e;
-  background: #433c2b;
 }
 
 @media (max-width: 600px) {
