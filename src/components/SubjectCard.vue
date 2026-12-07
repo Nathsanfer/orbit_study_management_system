@@ -32,9 +32,14 @@ defineEmits(['edit', 'delete']);
       </p>
 
       <div class="card-footer">
-        <span class="topic-count">
-          {{ subject.topics.length }} {{ subject.topics.length === 1 ? 'tópico' : 'tópicos' }}
-        </span>
+        <div class="card-counts">
+          <span class="topic-count">
+            {{ subject.topics.length }} {{ subject.topics.length === 1 ? 'tópico' : 'tópicos' }}
+          </span>
+          <span class="list-item-count">
+            {{ subject.listItemCount }} {{ subject.listItemCount === 1 ? 'item' : 'itens' }} na lista
+          </span>
+        </div>
         <span class="card-open">Ver matéria <span aria-hidden="true">→</span></span>
       </div>
     </RouterLink>
@@ -228,7 +233,18 @@ defineEmits(['edit', 'delete']);
   border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
 }
 
+.card-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
 .topic-count {
+  color: var(--text-soft);
+  font-size: 10px;
+}
+
+.list-item-count {
   color: var(--text-soft);
   font-size: 10px;
 }

@@ -76,6 +76,7 @@ function mapSubject(row, index = 0) {
     icon: normalizeSubjectIconName(row.icone),
     color: row.cor || subjectColors[index % subjectColors.length],
     topics,
+    listItemCount: checklist.length,
     totalStudySeconds: topics.reduce((total, topic) => total + topic.studySeconds, 0),
     progress: checklist.length ? Math.round((completed / checklist.length) * 100) : 0,
   };
