@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import StarterKit from '@tiptap/starter-kit';
-import { TableKit } from '@tiptap/extension-table';
+import { TableKit, TableRow } from '@tiptap/extension-table';
 import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import {
   deleteTopicAsset,
@@ -17,6 +17,27 @@ import {
   TopicImage,
   TopicImageRow,
 } from '@/lib/topic-editor-extensions.js';
+
+const TopicTableRow = TableRow.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      height: {
+        default: null,
+        parseHTML: (element) => {
+          const height = Number.parseInt(
+            element.getAttribute('data-row-height') ?? element.style.height,
+            10,
+          );
+          return Number.isFinite(height) && height > 0 ? height : null;
+        },
+        renderHTML: ({ height }) => height
+          ? { 'data-row-height': height, style: `height: ${height}px` }
+          : {},
+      },
+    };
+  },
+});
 
 const props = defineProps({
   topicId: {
@@ -63,7 +84,8 @@ const editor = useEditor({
     }),
     TopicCallout,
     Placeholder.configure({ placeholder: 'Escreva seu resumo, organize ideias e registre descobertas...' }),
-    TableKit.configure({ table: { resizable: true } }),
+    TableKit.configure({ table: { resizable: true }, tableRow: false }),
+    TopicTableRow,
   ],
   content: { type: 'doc', content: [{ type: 'paragraph' }] },
   onUpdate: ({ editor: currentEditor }) => {
@@ -197,6 +219,22 @@ function insertTable() {
   editor.value?.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run();
 }
 
+function adjustTableRowHeight(amount) {
+  const currentEditor = editor.value;
+  if (!currentEditor) return;
+
+  const currentHeight = Number(currentEditor.getAttributes('tableRow').height);
+  const baseHeight = Number.isFinite(currentHeight) && currentHeight > 0
+    ? currentHeight
+    : 48;
+  const height = Math.min(360, Math.max(36, baseHeight + amount));
+  currentEditor.chain().focus().updateAttributes('tableRow', { height }).run();
+}
+
+function resetTableRowHeight() {
+  editor.value?.chain().focus().updateAttributes('tableRow', { height: null }).run();
+}
+
 function insertDivider(variant) {
   editor.value?.chain().focus().insertContent({
     type: 'horizontalRule',
@@ -319,6 +357,86 @@ async function handleImageRowUpload(event) {
           <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
+    </div>
+    <div
+      v-if="editor?.isActive('table')"
+      class="table-toolbar"
+      role="toolbar"
+      aria-label="Controles da tabela"
+    >
+      <button
+        class="tool-button"
+        type="button"
+        title="Inserir uma linha acima da selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().addRowBefore().run()"
+      >Inserir linha acima</button>
+      <button
+        class="tool-button"
+        type="button"
+        title="Inserir uma linha abaixo da selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().addRowAfter().run()"
+      >Inserir linha abaixo</button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button
+        class="tool-button"
+        type="button"
+        title="Inserir uma coluna à esquerda da selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().addColumnBefore().run()"
+      >Inserir coluna à esquerda</button>
+      <button
+        class="tool-button"
+        type="button"
+        title="Inserir uma coluna à direita da selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().addColumnAfter().run()"
+      >Inserir coluna à direita</button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button
+        class="tool-button"
+        type="button"
+        title="Diminuir a altura da linha selecionada"
+        @mousedown.prevent
+        @click="adjustTableRowHeight(-20)"
+      >− Altura</button>
+      <button
+        class="tool-button"
+        type="button"
+        title="Aumentar a altura da linha selecionada"
+        @mousedown.prevent
+        @click="adjustTableRowHeight(20)"
+      >+ Altura</button>
+      <button
+        class="tool-button"
+        type="button"
+        title="Restaurar a altura automática da linha selecionada"
+        @mousedown.prevent
+        @click="resetTableRowHeight"
+      >Altura padrão</button>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button
+        class="tool-button table-delete-button"
+        type="button"
+        title="Excluir a linha selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().deleteRow().run()"
+      >Excluir linha</button>
+      <button
+        class="tool-button table-delete-button"
+        type="button"
+        title="Excluir a coluna selecionada"
+        @mousedown.prevent
+        @click="editor.chain().focus().deleteColumn().run()"
+      >Excluir coluna</button>
+      <button
+        class="tool-button table-delete-button"
+        type="button"
+        title="Excluir a tabela inteira"
+        @mousedown.prevent
+        @click="editor.chain().focus().deleteTable().run()"
+      >Excluir tabela</button>
     </div>
     <Transition name="toolbar-reveal">
       <div
@@ -644,6 +762,18 @@ async function handleImageRowUpload(event) {
   background: color-mix(in srgb, var(--surface-soft) 46%, var(--surface));
 }
 
+.table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--subject-color) 20%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--subject-color) 5%, var(--surface));
+}
+
 .block-style-label {
   flex: 0 0 auto;
 }
@@ -691,6 +821,16 @@ async function handleImageRowUpload(event) {
   border-color: color-mix(in srgb, var(--subject-color) 20%, var(--border));
   color: var(--subject-color);
   background: color-mix(in srgb, var(--subject-color) 9%, var(--surface));
+}
+
+.table-delete-button {
+  color: #b54747;
+}
+
+.table-delete-button:hover {
+  border-color: color-mix(in srgb, #b54747 25%, var(--border));
+  color: #b54747;
+  background: color-mix(in srgb, #b54747 8%, var(--surface));
 }
 
 .tool-button:disabled {
