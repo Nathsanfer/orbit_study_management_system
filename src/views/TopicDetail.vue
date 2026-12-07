@@ -333,6 +333,7 @@ async function confirmDeleteTopic() {
           <TopicSummaryEditor
             :key="topic.id"
             :topic-id="topic.id"
+            :subject-color="subject.color"
             :model-value="summaryContent"
             :save-status="contentSaveStatus"
             @update:model-value="scheduleContentSave({ resumo_rich: $event })"

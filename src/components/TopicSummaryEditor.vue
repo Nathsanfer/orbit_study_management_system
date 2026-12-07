@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import StarterKit from '@tiptap/starter-kit';
 import { TableKit, TableRow } from '@tiptap/extension-table';
+import { Color } from '@tiptap/extension-text-style/color';
 import { FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
 import {
   deleteTopicAsset,
@@ -44,6 +45,10 @@ const props = defineProps({
     type: [String, Number],
     required: true,
   },
+  subjectColor: {
+    type: String,
+    required: true,
+  },
   modelValue: {
     type: [Object, String],
     default: null,
@@ -57,6 +62,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 const imageInput = ref(null);
 const imageRowInput = ref(null);
+const textColorInput = ref(null);
 const isUploadingImage = ref(false);
 const showFormattingTools = ref(false);
 const editorError = ref('');
@@ -75,6 +81,7 @@ const editor = useEditor({
       heading: { levels: [1, 2, 3] },
     }),
     TextStyle,
+    Color,
     FontFamily,
     FontSize,
     TopicHorizontalRule,
@@ -190,6 +197,14 @@ function setFontSize(event) {
 
   if (fontSize) chain.setFontSize(fontSize).run();
   else chain.unsetFontSize().run();
+}
+
+function setTextColor(event) {
+  editor.value?.chain().focus().setColor(event.target.value).run();
+}
+
+function openTextColorPicker() {
+  textColorInput.value?.click();
 }
 
 function setLink() {
@@ -477,6 +492,31 @@ async function handleImageRowUpload(event) {
             <option value="32px">32 px</option>
           </select>
         </label>
+        <button
+          class="tool-button text-color-button"
+          :class="{ active: Boolean(editor.getAttributes('textStyle').color) }"
+          type="button"
+          title="Escolher a cor do texto selecionado"
+          aria-label="Adicionar cor"
+          :aria-pressed="Boolean(editor.getAttributes('textStyle').color)"
+          @mousedown.prevent
+          @click="openTextColorPicker"
+        >
+          <span
+            class="text-color-swatch"
+            :style="{ backgroundColor: editor.getAttributes('textStyle').color || props.subjectColor }"
+            aria-hidden="true"
+          ></span>
+          Adicionar cor
+        </button>
+        <input
+          ref="textColorInput"
+          class="sr-only"
+          type="color"
+          aria-label="Escolher cor do texto"
+          :value="editor.getAttributes('textStyle').color || props.subjectColor"
+          @input="setTextColor"
+        />
         <label v-if="editor.isActive('image')" class="block-style-label">
           <span class="sr-only">Largura da imagem selecionada</span>
           <select
@@ -778,6 +818,18 @@ async function handleImageRowUpload(event) {
   flex: 0 0 auto;
 }
 
+.text-color-button {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.text-color-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  border-radius: 3px;
+}
+
 .block-style-label select {
   height: 30px;
   padding: 0 8px;
@@ -901,6 +953,7 @@ async function handleImageRowUpload(event) {
   outline: none;
   font-size: 12px;
   line-height: 1.8;
+  text-align: justify;
   overflow-wrap: anywhere;
 }
 
@@ -923,6 +976,7 @@ async function handleImageRowUpload(event) {
   color: var(--text);
   font-family: var(--font-title);
   line-height: 1.3;
+  text-align: left;
 }
 
 .editor-content :deep(.tiptap h1) {
