@@ -1116,6 +1116,50 @@ async function handleImageRowUpload(event) {
     padding: 14px 0 4px;
   }
 
+  .editor-content :deep(.tiptap .tableWrapper) {
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 6px;
+    scrollbar-color: color-mix(in srgb, var(--subject-color) 45%, var(--border)) var(--surface-soft);
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .editor-content :deep(.tiptap .tableWrapper::-webkit-scrollbar) {
+    height: 6px;
+  }
+
+  .editor-content :deep(.tiptap .tableWrapper::-webkit-scrollbar-track) {
+    border-radius: 6px;
+    background: var(--surface-soft);
+  }
+
+  .editor-content :deep(.tiptap .tableWrapper::-webkit-scrollbar-thumb) {
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--subject-color) 45%, var(--border));
+  }
+
+  .editor-content :deep(.tiptap table) {
+    width: max-content !important;
+    min-width: 100% !important;
+    max-width: none !important;
+    table-layout: auto !important;
+  }
+
+  .editor-content :deep(.tiptap table col) {
+    width: auto !important;
+  }
+
+  .editor-content :deep(.tiptap th),
+  .editor-content :deep(.tiptap td) {
+    min-width: 120px;
+    padding: 10px 12px;
+    font-size: 14px;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
   .editor-content :deep(.tiptap) {
     min-height: 215px;
   }
